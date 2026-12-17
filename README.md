@@ -6,6 +6,12 @@ discovers supported Evb019 and Evb034 valves, exposes their readings, and
 provides monitoring and display controls. One integration entry tracks
 multiple valves by Bluetooth address.
 
+> **Read-only fork build.** This branch never changes valve settings:
+> `VALVE_WRITES_BLOCKED` in `const.py` makes the display-off switch and the
+> regeneration buttons refuse with an error before connecting, and sign-in
+> skips the automatic battery-sampling (`gbre`) write. Readings, sign-in,
+> keep-alive replies and disconnects work as usual.
+
 ## Current capabilities
 
 | Capability | Behavior |

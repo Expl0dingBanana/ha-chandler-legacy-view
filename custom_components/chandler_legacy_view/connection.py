@@ -26,6 +26,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.util import dt as dt_util
 
+from . import const as _const
 from .const import (
     BLE_OPERATION_TIMEOUT_SECONDS,
     CONF_DEFAULT_PASSCODE,
@@ -279,6 +280,14 @@ class ValvePasscodeConfiguration:
     is_override: bool
 
 
+def _refuse_valve_write(control: str) -> None:
+    """Raise before any connection when this build blocks valve writes."""
+    if _const.VALVE_WRITES_BLOCKED:
+        raise HomeAssistantError(
+            f"{control} is disabled: this build never changes valve settings"
+        )
+
+
 class ValveConnection:
     """Own one valve's reads, settings, freshness, and Bluetooth cleanup.
 
@@ -495,6 +504,7 @@ class ValveConnection:
         """
         if type(enabled) is not bool:
             raise ValueError("Display-off must be a boolean")
+        _refuse_valve_write("Display-off")
         if not self.available or not self.display_off_supported:
             raise HomeAssistantError("Display-off control is unavailable for this valve")
         batch = self._display_batch
@@ -719,6 +729,7 @@ class ValveConnection:
         Cancellation ends the caller's operation and never replays a command
         that may have reached the valve.
         """
+        _refuse_valve_write("Cycle actions")
         if not self.cycle_action_available(action):
             raise HomeAssistantError("Cycle action is unavailable for the reported valve state")
         expected_step = self._cycle.step
@@ -2108,7 +2119,8 @@ class ValveConnection:
             self._device_list_authentication_state = ValveAuthenticationState.AUTHENTICATED
             session.mark_authenticated()
             if (
-                self._entity_capabilities.is_clack_valve is not True
+                not _const.VALVE_WRITES_BLOCKED
+                and self._entity_capabilities.is_clack_valve is not True
                 and integer(identification, "gbre") != 1
             ):
                 await session.send_command(b'{"gbre":1}')
