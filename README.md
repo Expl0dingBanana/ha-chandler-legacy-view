@@ -77,13 +77,18 @@ persistent recovery, protocol details, and validation limits.
 ## Firmware and advertisement updates
 
 Short status advertisements refresh presence without replacing trusted
-firmware metadata. Some C6.x valves split their record: the advertisement
-carries status, clock, valve type and series, and the scan response carries
-the firmware pair alone. The firmware pair identifies the valve as Evb034
-before any connection, and the status bytes are read once that is known.
-C6.x sends the firmware minor version as a plain byte, so `06 12` is C6.18. After reload, firmware can remain unknown until complete
+firmware metadata. After reload, firmware can remain unknown until complete
 identification arrives; an old incorrect value such as `C0.00` is cleared.
 A successful connection alone does not count as a successful Dashboard update.
+
+Some C6.x valves split their record: the advertisement carries status, clock,
+valve type and series, and the scan response carries the firmware pair alone.
+The firmware pair identifies the valve as Evb034 before any connection, and
+the status bytes are read once that is known. C6.x sends the firmware minor
+version as a plain byte, so `06 12` is C6.18. A valve that has sent only a
+plausible C6.x status record is not connected to for up to a minute while
+its firmware pair may still arrive, so it is not sent the Evb019 DeviceList
+request in that time.
 
 For Evb019, a complete validated DeviceList response can resolve the session's
 firmware and authentication format, allowing clock/water-use polling to recover
