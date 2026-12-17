@@ -75,7 +75,7 @@ async def test_due_read_and_one_retry_expire_earlier_without_freshness_extension
     for _ in range(3):
         await clock.advance(20)
         bluetooth_io.advertise()
-    await clock.until(lambda: hass.states.get(usage).state == "unavailable", budget=35)
+    await clock.until(lambda: hass.states.get(usage).state == "unavailable", budget=65)
     assert valve.dashboard_requests == 3
     assert connection.last_success == success
     # Conclusive failure takes effect before the absolute six-minute age
@@ -165,7 +165,7 @@ async def test_first_failed_acquisition_and_retry_publish_unavailable(
     transport.valve().operations["dashboard"].failure = OSError("no first reading")
     assert hass.states.get(usage).state == "unknown"
     await clock.run(hass.async_start())
-    await clock.until(lambda: hass.states.get(usage).state == "unavailable", budget=40)
+    await clock.until(lambda: hass.states.get(usage).state == "unavailable", budget=70)
     assert transport.valve().dashboard_requests == 2
     assert connection.last_success is None
 

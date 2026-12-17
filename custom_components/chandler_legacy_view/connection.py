@@ -30,6 +30,7 @@ from .const import (
     BLE_OPERATION_TIMEOUT_SECONDS,
     CONF_DEFAULT_PASSCODE,
     CONF_DEVICE_PASSCODES,
+    CONNECTION_FAILURE_BACKOFF,
     CONNECTION_MIN_RETRY_INTERVAL,
     CONNECTION_POLL_INTERVAL,
     CONNECTION_TIMEOUT_SECONDS,
@@ -310,6 +311,8 @@ class ValveConnection:
         self._display_batch: _DisplayBatch | None = None
         self._unloaded = False
         self._next_connection_time: datetime | None = None
+        self._consecutive_failures = 0
+        self._backoff_until: datetime | None = None
         self._cooldown_cancel: CALLBACK_TYPE | None = None
         self._request_characteristic: tuple[str, set[str]] | None = None
         self._serial_number: str | None = None
@@ -896,6 +899,7 @@ class ValveConnection:
         )
         if self._next_connection_time is not None:
             delay = max(delay, (self._next_connection_time - dt_util.utcnow()).total_seconds())
+        delay = max(delay, self._backoff_remaining())
         self._due_cancel = async_call_later(self._hass, max(0.01, delay), self._handle_due_poll)
 
     @callback
@@ -1283,6 +1287,30 @@ class ValveConnection:
             self._cooldown_cancel()
             self._cooldown_cancel = None
 
+    def _backoff_remaining(self) -> float:
+        """Return seconds until automatic attempts may connect again."""
+        if self._backoff_until is None:
+            return 0.0
+        return max(0.0, (self._backoff_until - dt_util.utcnow()).total_seconds())
+
+    def _record_attempt_result(self, failed: bool) -> None:
+        """Grow or clear the automatic back-off after a connection attempt."""
+        if not failed:
+            self._consecutive_failures = 0
+            self._backoff_until = None
+            return
+        self._consecutive_failures += 1
+        delay = CONNECTION_FAILURE_BACKOFF[
+            min(self._consecutive_failures, len(CONNECTION_FAILURE_BACKOFF)) - 1
+        ]
+        self._backoff_until = dt_util.utcnow() + delay
+        capped = self._consecutive_failures >= len(CONNECTION_FAILURE_BACKOFF)
+        log = _LOGGER.warning if capped else _LOGGER.debug
+        log(
+            "Valve %s: %s consecutive failed attempts; next automatic attempt in %s",
+            self._address, self._consecutive_failures, delay,
+        )
+
     def _set_connection_cooldown(self) -> None:
         """Record the time when the next connection attempt is allowed."""
 
@@ -1663,6 +1691,14 @@ class ValveConnection:
             return
         if automatic and not self._automatic_poll_due():
             return
+        if automatic and self._backoff_remaining() > 0:
+            remaining = self._backoff_remaining()
+            _LOGGER.debug(
+                "Skipping automatic poll for %s after %s failed attempts; retrying in %.0f seconds",
+                self._address, self._consecutive_failures, remaining,
+            )
+            self._schedule_cooldown_retry(remaining)
+            return
 
         if self._persistent_task_active():
             _LOGGER.debug(
@@ -1821,6 +1857,7 @@ class ValveConnection:
             if connection_attempted:
                 self._set_connection_cooldown()
                 failed = self._reading_revision == revision
+                self._record_attempt_result(failed)
                 self._last_attempt_failed = failed and (due or self._recovery_requested)
                 if failed and not self._unloaded:
                     self._freshness.failed_attempt(due=due)
@@ -3491,6 +3528,8 @@ class ValveConnection:
         self._reading_revision += 1
         self._recovery_requested = False
         self._last_attempt_failed = False
+        self._consecutive_failures = 0
+        self._backoff_until = None
 
     def _decode_dashboard_fields(self, packets: list[bytes]) -> ValveDashboardData:
         """Decode shared byte positions before applying capability conditions."""

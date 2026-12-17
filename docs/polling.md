@@ -47,8 +47,8 @@ such as **Water usage today**. This refreshes the shared readings for that valve
 Selecting several sensors for the same valve coalesces into one refresh.
 No refresh button or new interval number is required.
 
-Manual refresh bypasses the normal on-demand interval, but waits for the
-30-second connection cooldown when necessary. It joins an ongoing read or
+Manual refresh bypasses the normal on-demand interval and the failure
+back-off, but waits for the 30-second connection cooldown when necessary. It joins an ongoing read or
 uses an existing persistent session. An Evb034 refresh consumes validated
 stream notifications; it does not send an Evb019 read command. Buffered
 notifications retain their original receipt times. An unreachable valve,
@@ -115,6 +115,21 @@ release, Home Assistant logs the failure and retains the old connection in
 quarantine. Replacement setup retries until release is confirmed. Consult the
 Bluetooth adapter/proxy logs when this persists. A completed integration unload
 does not itself prove that a physical connection or proxy slot was released.
+
+### Back-off after failed attempts
+
+After a connection attempt fails to produce a validated reading, automatic
+attempts wait 1, 2, 5 and 15 minutes after the first through fourth
+consecutive failures, then 30 minutes after every later one. This applies to
+due reads, startup and recovery reads, and persistent-mode reconnects. Each
+wait starts when the failed attempt ends. Some valves stop accepting
+connections when retried too often and need a power cycle to recover, so the
+integration does not retry every 30 seconds. A warning is logged once the
+30-minute cap is reached.
+
+Any validated reading clears the back-off. A manual refresh is not held by it
+and still observes only the 30-second connection cooldown, so you can retry
+right away once the valve is reachable again.
 
 ### Operation and cleanup budgets
 

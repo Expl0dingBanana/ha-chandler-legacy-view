@@ -38,6 +38,13 @@ DATA_DISCOVERY_DEVICE_ID: Final = "discovery_device_id"
 # Polling configuration for on-demand Bluetooth connections
 CONNECTION_POLL_INTERVAL: Final = timedelta(minutes=15)
 CONNECTION_MIN_RETRY_INTERVAL: Final = timedelta(seconds=30)
+# Delay before automatic attempts after 1, 2, 3, 4 and 5+ consecutive failures.
+# Retrying every 30 s left a C6.18 valve refusing all connections until it was
+# power-cycled. Manual refreshes and commands keep the minimum interval.
+CONNECTION_FAILURE_BACKOFF: Final = (
+    timedelta(minutes=1), timedelta(minutes=2), timedelta(minutes=5),
+    timedelta(minutes=15), timedelta(minutes=30),
+)
 CONNECTION_TIMEOUT_SECONDS: Final = 20
 BLE_OPERATION_TIMEOUT_SECONDS: Final = 10
 POLL_EXCHANGE_TIMEOUT_SECONDS: Final = 60
