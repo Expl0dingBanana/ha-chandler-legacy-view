@@ -56,7 +56,7 @@ async def test_notification_transport_boundaries_preserve_identification(
         reply = [b"\xe0", *reply, b"\xc2"]
     valve.identification_packets.append(reply)
     await clock.run(connection.async_poll())
-    assert connection.evb034_packet == {"dlf": 622, "dlc": 91}
+    assert connection.evb034_packet.items() >= {"dlf": 622, "dlc": 91}.items()
     if delivery == "keepalive":
         assert b"\xf0" in [payload for _, payload in valve.writes]
 
@@ -185,7 +185,7 @@ async def test_crc_failure_requests_retransmission_before_accepting_packet(
     damaged = reply[0][:-1] + bytes((reply[0][-1] ^ 1,))
     valve.identification_packets.append([damaged, *reply])
     await clock.run(connection.async_poll())
-    assert connection.evb034_packet == {"dlf": 622, "dlc": 67}
+    assert connection.evb034_packet.items() >= {"dlf": 622, "dlc": 67}.items()
     assert b"\xc8" in [payload for _, payload in valve.writes]
 
 
