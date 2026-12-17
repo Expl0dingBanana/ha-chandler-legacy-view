@@ -2,7 +2,8 @@ MODERN_422 = bytes.fromhex("3a070100082aae00010203040422")
 LEGACY_310 = bytes.fromhex("3a070100082a0102040310")
 LEGACY_411 = bytes.fromhex("3a070100082a010203040411")
 TWIN_122 = bytes.fromhex("3a070100082aae64010203040122")
-EVB034_622 = bytes.fromhex("3a07e000082a04020622")
+# C6.x sends the minor version as a plain byte (C6.18 advertises 06 12).
+EVB034_622 = bytes.fromhex("3a07e000082a04020616")
 
 # Captured before/after the registry and sensor changes. These contain no PINs.
 LOGGED_SHORT_ADVERTISEMENTS = (
