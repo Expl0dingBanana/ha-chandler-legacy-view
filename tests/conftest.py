@@ -27,6 +27,13 @@ from clock import Clock
 from custom_components.chandler_legacy_view import connection
 
 
+@pytest.fixture(autouse=True)
+def valve_writes_allowed(monkeypatch):
+    """Upstream behaviour tests exercise valve writes; read-only tests re-block."""
+    from custom_components.chandler_legacy_view import const
+    monkeypatch.setattr(const, "VALVE_WRITES_BLOCKED", False)
+
+
 @pytest.fixture
 async def hass_factory(tmp_path, monkeypatch):
     def deny_host_io(*args, **kwargs):

@@ -109,3 +109,10 @@ VALVE_MATCHERS: Final[tuple[dict[str, str], ...]] = tuple(
     for prefix in VALVE_NAME_PREFIXES
     for variant in _case_variants(prefix)
 )
+
+# Fork-only safety switch (not proposed upstream). While True, the integration
+# never asks the valve to change anything: display-off and cycle controls
+# refuse before connecting, and sign-in skips the automatic {"gbre":1}
+# battery-sampling write. Sign-in, keep-alive replies and disconnects, which
+# the protocol requires, are unaffected.
+VALVE_WRITES_BLOCKED: Final = True
