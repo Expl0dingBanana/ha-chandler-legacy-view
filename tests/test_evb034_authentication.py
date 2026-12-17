@@ -196,3 +196,31 @@ def test_password_matches_the_app_buffer_captured_from_a_c618_valve():
 def test_password_buffer_places_digits_like_the_app(connection_factory, passcode):
     payload = connection_factory()._create_evb034_password_buffer(20, 117, int(passcode))
     assert password_pin(payload, 117) == passcode
+
+
+async def test_data_sent_before_the_access_reply_is_kept_after_sign_in(
+    hass, runtime_factory, bluetooth_io, transport, clock,
+):
+    """A C6.18 valve once sent dashboard and API state before {"as":2,...}."""
+    _, connection, valve, _ = await setup_valve(hass, runtime_factory, bluetooth_io, transport)
+    valve.auth_replies.append(frames({"dh": 8, "dm": 19, "dwu": 1975, "ae": 1, "dlc": 26})
+                              + frames({"as": 2, "dh": 8, "dm": 19, "dwh": 25}))
+    await clock.run(connection.async_poll())
+    assert connection.last_success is not None
+    assert len(valve.authentication_payloads) == 1
+    packet = connection.evb034_packet
+    assert (packet["as"], packet["ae"], packet["dwu"], packet["dwh"]) == (2, 1, 1975, 25)
+
+
+async def test_data_sent_before_a_rejection_is_not_kept(
+    hass, runtime_factory, bluetooth_io, transport, clock,
+):
+    _, connection, valve, lockout = await setup_valve(hass, runtime_factory, bluetooth_io, transport)
+    valve.pin = "2468"
+    valve.auth_replies.append(frames({"dwu": 1975, "ae": 1}) + frames({"as": 1}))
+    await clock.run(connection.async_poll())
+    await hass.async_block_till_done()
+    assert connection.last_success is None
+    assert hass.states.get(lockout).state == "on"
+    assert "ae" not in connection.evb034_packet
+    assert "dwu" not in connection.evb034_packet

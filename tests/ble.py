@@ -362,8 +362,11 @@ class Client:
 
     @staticmethod
     def _peer_packet(reply):
+        # A scripted reply can hold several messages; the last one decides.
+        start = max((index for index, frame in enumerate(reply)
+                     if frame[:1] and frame[0] & 0x80), default=0)
         try:
-            return json.loads(b"".join(frame[1:-2] for frame in reply))
+            return json.loads(b"".join(frame[1:-2] for frame in reply[start:]))
         except (ValueError, TypeError, UnicodeError):
             return {}
 

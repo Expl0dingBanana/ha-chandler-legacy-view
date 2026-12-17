@@ -243,17 +243,30 @@ class Evb034Session:
         interpret packet ``as`` and call mark_authenticated only after access
         is confirmed. A returned response need not mean credentials succeeded;
         invalid length, receiver/transport failure, and timeout raise.
+
+        A valve can send post-sign-in data before the message carrying ``as``.
+        When ``as`` is 2, such earlier packets from after the PIN write are
+        merged into the response, older values first; otherwise only the
+        ``as`` response is returned.
         """
         if len(payload) != min(20, self.write_size):
             raise Evb034ProtocolError("Invalid authentication buffer length")
         async with self._operation_lock:
             after = self._notification_serial
             await self._send(payload)
+            # A C6.18 valve was seen sending its dashboard and API state 82 ms
+            # after the PIN, before the {"as":2,...} dashboard. Keep that data.
+            early = ReceivedPacket()
             async with asyncio.timeout(TIMEOUT * 3):
                 while True:
                     packet = await self.next_packet(after=after)
-                    if "as" in packet:
+                    if "as" not in packet:
+                        early.update(packet)
+                        continue
+                    if packet["as"] != 2 or not early:
                         return packet
+                    early.update(packet)
+                    return early
 
     async def send_command(self, payload: bytes, *, retry: bool = True) -> None:
         """Send a nonempty JSON object with bounded ACK/NAK retries.

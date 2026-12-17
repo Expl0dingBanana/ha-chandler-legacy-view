@@ -66,6 +66,8 @@ then sends the PIN, as the app does. C6.18 also omits `dlic`.
 `CsDeviceListFragment.onPacketUpdated` permits two PIN attempts using fresh
 counter evidence from the current connection. Replies delivered before a
 write cannot count as its credential response.
+A valve can send data after the PIN write but before the reply carrying `as`;
+that data is kept only when the reply grants access (`as` 2).
 
 The **Authentication lockout** switch is available on Evb034 because access is
 reported in packet `as`, independently of the advertisement's status bits.
