@@ -205,3 +205,11 @@ async def test_missing_or_rejected_acknowledgement_has_a_bounded_failure(
     assert connection.last_success is None
     assert not valve.clients[0].is_connected
     assert len(valve.writes) < 20
+
+
+def test_outbound_frames_match_the_app_bytes_captured_from_a_c618_valve():
+    """Outbound CRCs are big-endian, unlike the little-endian inbound frames."""
+    from custom_components.chandler_legacy_view.evb034 import frame_payload
+
+    # Legacy View 6.18 wrote exactly these bytes; the valve ACKed them.
+    assert frame_payload(b'{"gbre":1}', 20) == (bytes.fromhex("c07b2267627265223a317d703c"),)

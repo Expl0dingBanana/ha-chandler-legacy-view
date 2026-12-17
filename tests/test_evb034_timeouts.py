@@ -77,7 +77,7 @@ async def test_timeout_status_restarts_the_whole_command_after_an_acked_chunk(
 ):
     session, client, valve = packet_session
     payload = b'{"dwh":20,"ddo":5,"gbre":1}'
-    chunks = frames(payload)
+    chunks = frames(payload, crc_order="big")
     assert len(chunks) == 2
     valve.chunk_acknowledgements.extend([b"\xcc", status, b"\xcc", b"\xcc"])
     before = len(valve.writes)

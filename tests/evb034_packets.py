@@ -12,7 +12,8 @@ def crc16(data):
     return state
 
 
-def frames(packet, size=20):
+def frames(packet, size=20, crc_order="little"):
+    """Frame like the valve (inbound, little-endian CRC) or the app (crc_order="big")."""
     raw = (json.dumps(packet, separators=(",", ":")).encode()
            if isinstance(packet, dict) else packet)
     result = []
@@ -20,7 +21,7 @@ def frames(packet, size=20):
         part, raw = raw[:size - 3], raw[size - 3:]
         flag = (0x80 if not result else 0) | (0 if raw else 0x40)
         body = bytes((flag,)) + part
-        result.append(body + crc16(body).to_bytes(2, "little"))
+        result.append(body + crc16(body).to_bytes(2, crc_order))
     return result
 
 

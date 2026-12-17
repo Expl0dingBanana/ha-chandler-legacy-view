@@ -151,7 +151,7 @@ async def test_evb034_missing_or_negative_ack_does_not_replay_cycle_frame(
     valve.chunk_acknowledgements.append(ack)
     with pytest.raises(HomeAssistantError, match="acknowledge|unconfirmed"):
         await clock.run(press(hass, "regenerate_now"))
-    [wire_command] = frames({"grn": 0})
+    [wire_command] = frames({"grn": 0}, crc_order="big")
     assert sum(payload == wire_command for _, payload in valve.writes) == 1
     assert valve.cycle_writes == []
 
