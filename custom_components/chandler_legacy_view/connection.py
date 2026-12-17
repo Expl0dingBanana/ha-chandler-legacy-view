@@ -66,6 +66,12 @@ from .protocol_compatibility import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# Seconds to wait for an identifying record before connecting to a likely C6.x
+# valve whose model is still unknown. C6.x valves send their firmware only in the
+# scan response; connecting before it arrives starts the Evb019 probe, which a
+# C6.x valve answers with keep-alives the probe ignores, then disconnects.
+IDENTIFICATION_GRACE_SECONDS = 60.0
+
 # Seconds to wait for an explicit pre-login authentication state. C6.18 never
 # sends one, so a short wait keeps the whole exchange inside the PIN window.
 EVB034_AUTH_STATE_WAIT = 2.0
@@ -296,6 +302,7 @@ class ValveConnection:
         self._address = address
         self._config_entry_id = config_entry_id
         self._advertisement: ValveAdvertisement | None = None
+        self._model_unknown_since: float | None = None
         self._available = False
         self._last_seen: datetime | None = None
         self._last_success: datetime | None = None
@@ -1108,6 +1115,10 @@ class ValveConnection:
 
         self._previous_protocol.observe_advertisement(advertisement)
         self._advertisement = advertisement
+        if advertisement.model is not None or not advertisement.c6_status_candidate:
+            self._model_unknown_since = None
+        elif self._model_unknown_since is None:
+            self._model_unknown_since = self._hass.loop.time()
         self._available = True
         self._last_seen = dt_util.utcnow()
         if self._authentication_protocol is ValveAuthenticationProtocol.UNKNOWN:
@@ -1746,6 +1757,16 @@ class ValveConnection:
                     "Skipping poll for %s; no advertisement data is available", self._address
                 )
                 return False
+            if advertisement.model is None and self._model_unknown_since is not None:
+                remaining = (self._model_unknown_since + IDENTIFICATION_GRACE_SECONDS
+                             - self._hass.loop.time())
+                if remaining > 0:
+                    _LOGGER.debug(
+                        "Waiting up to %.1f seconds for valve %s to identify itself",
+                        remaining, self._address,
+                    )
+                    self._schedule_cooldown_retry(remaining)
+                    return False
 
             ble_device = bluetooth.async_ble_device_from_address(
                 self._hass, self._address, connectable=True
