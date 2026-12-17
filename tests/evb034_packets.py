@@ -48,4 +48,5 @@ def password_pin(payload, counter):
         previous = payload[position]
     if any(digit > 9 for digit in digits):
         return None
-    return "".join(str(digits[index]) for index in (0, 2, 3, 1))
+    # Positions 7/9/11/13 carry ones, thousands, tens and hundreds.
+    return "".join(str(digits[index]) for index in (1, 3, 2, 0))

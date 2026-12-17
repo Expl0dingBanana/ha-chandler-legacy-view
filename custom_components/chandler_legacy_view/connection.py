@@ -2056,7 +2056,9 @@ class ValveConnection:
         previous = (counter ^ crc.compute(nonce)) & 0xFF
         buffer[1], buffer[3], buffer[5] = polynomial, seed, nonce
         ones, tens, hundreds, thousands = self._get_password_digits(passcode)
-        for index, digit in zip((7, 9, 11, 13), (thousands, ones, hundreds, tens)):
+        # Legacy View 6.18 on a C6.18 valve places the encrypted digits as
+        # ones, thousands, tens, hundreds (captured from the app's own write).
+        for index, digit in zip((7, 9, 11, 13), (ones, thousands, tens, hundreds)):
             previous = digit ^ crc.compute(previous)
             buffer[index] = previous
         return bytes(buffer)
