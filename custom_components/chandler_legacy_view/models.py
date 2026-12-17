@@ -86,6 +86,8 @@ class ValveAdvertisement:
     valve_type_full: int | None = None
     valve_type: str | None = None
     valve_series_version: int | None = None
+    # A plausible C6.x status record was seen before the model was known.
+    c6_status_candidate: bool = False
     connection_counter: int | None = None
     bootloader_version: int | None = None
     radio_protocol_version: int | None = None

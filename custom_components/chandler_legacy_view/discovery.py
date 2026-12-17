@@ -434,14 +434,16 @@ def _apply_c6_split_records(
             has_connection_counter=True,
         )
     record = classification.c6_status_record
-    if (
-        record is None
-        or advertisement.model != "Evb034"
-        or (advertisement.firmware_version or 0) < 600
-    ):
+    if record is None:
         return advertisement
     status, error, hours, minutes, type_full, series = record
     if hours > 23 or minutes > 59:
+        return advertisement
+    if advertisement.model is None and 1 <= type_full <= 27 and 2 <= series <= 6:
+        # Evb019 short records fail these ranges; a C6.x valve sends its
+        # firmware pair in the next scan response.
+        return replace(advertisement, c6_status_candidate=True)
+    if advertisement.model != "Evb034" or (advertisement.firmware_version or 0) < 600:
         return advertisement
     parsed = _ManufacturerClassification(True, model="Evb034")
     _apply_valve_status(parsed, status)

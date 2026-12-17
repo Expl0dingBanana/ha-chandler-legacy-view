@@ -83,3 +83,42 @@ async def test_split_c6_valve_starts_with_the_documented_id_packet(
     writes = [payload for _, payload in valve.writes]
     assert writes[0] == b"\xea"
     assert bytes([116] * 20) not in writes
+
+
+async def test_likely_c6_valve_is_not_probed_before_its_firmware_arrives(
+    hass, runtime_factory, bluetooth_io, transport, clock,
+):
+    """HA can restore only the status advertisement at startup; wait for the scan response."""
+    entry = await runtime_factory()
+    advertise_split(bluetooth_io, "status")
+    await hass.async_block_till_done()
+    assert discovered(hass, entry).c6_status_candidate
+    valve = transport.valve()
+    valve.firmware_version = 618
+    valve.identification_packets.append(frames({
+        "dlc": 23, "dlf": 618, "dlvt": 1, "dli": 0, "dlvs": 3, "dlr": 0,
+    }))
+    connection = hass.data[DOMAIN][entry.entry_id][DATA_CONNECTION_MANAGER].get_connection("valve-a")
+    assert not await clock.run(connection.async_poll())
+    assert valve.clients == []
+    advertise_split(bluetooth_io, "firmware")
+    await hass.async_block_till_done()
+    await clock.run(connection.async_poll(), budget=30)
+    writes = [payload for _, payload in valve.writes]
+    assert writes[0] == b"\xea"
+    assert bytes([116] * 20) not in writes
+
+
+async def test_likely_c6_valve_without_firmware_falls_back_after_the_grace_period(
+    hass, runtime_factory, bluetooth_io, transport, clock,
+):
+    entry = await runtime_factory()
+    advertise_split(bluetooth_io, "status")
+    await hass.async_block_till_done()
+    valve = transport.valve()
+    connection = hass.data[DOMAIN][entry.entry_id][DATA_CONNECTION_MANAGER].get_connection("valve-a")
+    assert not await clock.run(connection.async_poll())
+    assert valve.clients == []
+    await clock.advance(61)
+    await clock.run(connection.async_poll(), budget=60)
+    assert valve.clients
