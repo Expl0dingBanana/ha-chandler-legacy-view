@@ -174,6 +174,9 @@ class _ManufacturerClassification:
     radio_protocol_version: int | None = None
     ignore_advertisement: bool = False
     authentication_required: bool | None = None
+    # Six status bytes of a split C6.x advertisement, applied only once the
+    # valve is known to be C6.x (Evb019 short records have the same length).
+    c6_status_record: bytes | None = None
 
 
 def _extract_raw_manufacturer_segments(
@@ -322,6 +325,12 @@ def _classify_manufacturer_data(
         )
         return _ManufacturerClassification(True, manufacturer_data_complete=False)
 
+    # C6.x valves split their record: the advertisement carries six status
+    # bytes and the scan response carries the firmware pair on its own. Home
+    # Assistant keys manufacturer data by company, so the two replace each other.
+    if len(payload) == 4 and payload[2] >= 6:
+        return _c6_firmware_classification(payload[2], payload[3])
+
     # Short status/counter packets do not contain firmware. In particular their
     # final zero bytes must never be interpreted as a complete C0.00 record.
     # These lengths include the two-byte company identifier.
@@ -332,7 +341,11 @@ def _classify_manufacturer_data(
             len(payload),
             payload.hex(),
         )
-        return _ManufacturerClassification(True, manufacturer_data_complete=False)
+        return _ManufacturerClassification(
+            True,
+            manufacturer_data_complete=False,
+            c6_status_record=bytes(payload[2:]) if len(payload) == 8 else None,
+        )
 
     firmware_major_raw = payload[-2]
     firmware_minor_raw = payload[-1]
@@ -340,6 +353,10 @@ def _classify_manufacturer_data(
     firmware_major = _decode_firmware_number(firmware_major_raw)
     firmware_minor_converted = _decode_firmware_number(firmware_minor_raw)
     firmware_minor = 99 if firmware_minor_converted >= 250 else firmware_minor_converted
+    if firmware_major >= 6:
+        # C6.x sends the minor version as a plain byte: C6.18 is 06 12, which
+        # the identification packet confirms as dlf 618.
+        firmware_minor = firmware_minor_raw
     firmware_version = firmware_major * 100 + firmware_minor
     is_twin_valve = 100 <= firmware_version <= 199
     has_connection_counter = is_twin_valve or firmware_version >= 412
@@ -384,6 +401,71 @@ def _classify_manufacturer_data(
         _parse_evb019_payload(payload, classification)
 
     return classification
+
+
+def _c6_firmware_classification(major: int, minor: int) -> _ManufacturerClassification:
+    """Classify the scan-response firmware pair of a split C6.x advertisement."""
+
+    return _ManufacturerClassification(
+        True,
+        firmware_major=major,
+        firmware_minor=minor,
+        firmware_version=major * 100 + minor,
+        model="Evb034",
+        has_connection_counter=True,
+        manufacturer_data_complete=False,
+    )
+
+
+def _apply_c6_split_records(
+    advertisement: ValveAdvertisement, classification: _ManufacturerClassification
+) -> ValveAdvertisement:
+    """Combine a split C6.x record with what is already known about the valve."""
+
+    if classification.model == "Evb034" and not classification.valve_data_parsed:
+        # The firmware pair is the firmware itself, even in a partial record.
+        advertisement = replace(
+            advertisement,
+            firmware_major=classification.firmware_major,
+            firmware_minor=classification.firmware_minor,
+            firmware_version=classification.firmware_version,
+            model="Evb034",
+            is_400_series=False,
+            has_connection_counter=True,
+        )
+    record = classification.c6_status_record
+    if (
+        record is None
+        or advertisement.model != "Evb034"
+        or (advertisement.firmware_version or 0) < 600
+    ):
+        return advertisement
+    status, error, hours, minutes, type_full, series = record
+    if hours > 23 or minutes > 59:
+        return advertisement
+    parsed = _ManufacturerClassification(True, model="Evb034")
+    _apply_valve_status(parsed, status)
+    is_clack_valve = advertisement.is_clack_valve
+    if is_clack_valve is None:
+        is_clack_valve = _is_clack_valve(advertisement.name)
+    valve_type_full = advertisement.valve_type_full
+    if valve_type_full is None:
+        valve_type_full = type_full
+    return replace(
+        advertisement,
+        valve_data_parsed=True,
+        valve_status=status,
+        salt_sensor_status=parsed.salt_sensor_status,
+        water_status=parsed.water_status,
+        bypass_status=parsed.bypass_status,
+        authentication_required=False,
+        valve_error=error,
+        valve_time_hours=hours,
+        valve_time_minutes=minutes,
+        valve_type_full=valve_type_full,
+        valve_type=_map_valve_type(valve_type_full, is_clack_valve),
+        valve_series_version=series,
+    )
 
 
 def _apply_valve_status(
@@ -875,6 +957,8 @@ class ValveDiscoveryManager:
                 advertisement = _merge_incomplete_advertisement(
                     previous_advertisement, advertisement
                 )
+            if not classification.manufacturer_data_complete:
+                advertisement = _apply_c6_split_records(advertisement, classification)
             async_update_device_sw_version(
                 self._hass,
                 self._config_entry_id,

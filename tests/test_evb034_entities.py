@@ -168,3 +168,26 @@ async def test_current_status_updates_existing_bypass_and_low_salt_entities(
         identifier = er.async_get(hass).async_get_entity_id("binary_sensor", DOMAIN, f"valve-a_{suffix}")
         assert hass.states.get(identifier).state == "on"
     assert float(hass.states.get(sensor_id(hass, "water_usage_today")).state) == 0
+
+
+async def test_c618_identification_without_auth_state_or_clack_flag_signs_in(
+    hass, entry_factory, runtime_factory, bluetooth_io, transport, clock,
+):
+    """C6.18 sends neither `as` nor `dlic` before sign-in (captured on hardware)."""
+    _, connection, valve = await setup_readings(
+        hass, entry_factory, runtime_factory, bluetooth_io, transport, 618,
+        advertised_name="C2_01",
+    )
+    valve.identification_packets.clear()
+    valve.identification_packets.append(frames({
+        "dlc": 23, "gmtx": 244, "gmrx": 244, "dlsa": 1, "dlsb": 2, "dlf": 618,
+        "dlvt": 1, "dli": 0, "dlvs": 3, "dlr": 0,
+    }))
+    valve.dashboards.append(frames({"dh": 7, "dm": 45, "dbl": 9276, "dwu": 1775,
+        "dpfd": 344, "dwh": 25, "dtgr": 101700, "dcdo": 12}))
+    await clock.run(connection.async_poll(), budget=30)
+    await hass.async_block_till_done()
+    assert connection.last_success is not None
+    assert len(valve.authentication_payloads) == 1
+    assert float(hass.states.get(sensor_id(hass, "water_usage_today")).state) == 17.75
+    assert float(hass.states.get(sensor_id(hass, "soft_water_remaining")).state) == 1017

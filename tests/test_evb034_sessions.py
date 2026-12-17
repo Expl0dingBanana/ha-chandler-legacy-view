@@ -56,7 +56,7 @@ async def test_notification_transport_boundaries_preserve_identification(
         reply = [b"\xe0", *reply, b"\xc2"]
     valve.identification_packets.append(reply)
     await clock.run(connection.async_poll())
-    assert connection.evb034_packet == {"dlf": 622, "dlc": 91}
+    assert connection.evb034_packet.items() >= {"dlf": 622, "dlc": 91}.items()
     if delivery == "keepalive":
         assert b"\xf0" in [payload for _, payload in valve.writes]
 
@@ -185,7 +185,7 @@ async def test_crc_failure_requests_retransmission_before_accepting_packet(
     damaged = reply[0][:-1] + bytes((reply[0][-1] ^ 1,))
     valve.identification_packets.append([damaged, *reply])
     await clock.run(connection.async_poll())
-    assert connection.evb034_packet == {"dlf": 622, "dlc": 67}
+    assert connection.evb034_packet.items() >= {"dlf": 622, "dlc": 67}.items()
     assert b"\xc8" in [payload for _, payload in valve.writes]
 
 
@@ -205,3 +205,11 @@ async def test_missing_or_rejected_acknowledgement_has_a_bounded_failure(
     assert connection.last_success is None
     assert not valve.clients[0].is_connected
     assert len(valve.writes) < 20
+
+
+def test_outbound_frames_match_the_app_bytes_captured_from_a_c618_valve():
+    """Outbound CRCs are big-endian, unlike the little-endian inbound frames."""
+    from custom_components.chandler_legacy_view.evb034 import frame_payload
+
+    # Legacy View 6.18 wrote exactly these bytes; the valve ACKed them.
+    assert frame_payload(b'{"gbre":1}', 20) == (bytes.fromhex("c07b2267627265223a317d703c"),)

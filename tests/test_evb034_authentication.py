@@ -8,7 +8,7 @@ from custom_components.chandler_legacy_view.const import DOMAIN, DATA_CONNECTION
 from custom_components.chandler_legacy_view.const import (
     CONF_DEFAULT_PASSCODE, CONF_DEVICE_PASSCODES, CONF_DEVICE_ADDRESS, CONF_DEVICE_PASSCODE,
 )
-from evb034_packets import frames
+from evb034_packets import frames, password_pin
 from packets import EVB034_622
 
 
@@ -181,3 +181,18 @@ async def test_password_uses_the_identification_counters_low_byte(
     await clock.run(connection.async_poll())
     assert connection.last_success is not None
     assert connection.evb034_packet["dlc"] == counter
+
+
+def test_password_matches_the_app_buffer_captured_from_a_c618_valve():
+    """A Legacy View sign-in for PIN 1234 decodes with its own counter."""
+    # 20-byte PIN write from the Android app (HCI snoop), after identification
+    # reported dlc 117. The digits sit at offsets 7/9/11/13 as 4, 1, 3, 2.
+    captured = bytes.fromhex("5bc9215b4318696079b75cca0f900e43e1e58d5c")
+    assert password_pin(captured, 117) == "1234"
+    assert password_pin(captured, 118) is None
+
+
+@pytest.mark.parametrize("passcode", ["1234", "0007", "9081"])
+def test_password_buffer_places_digits_like_the_app(connection_factory, passcode):
+    payload = connection_factory()._create_evb034_password_buffer(20, 117, int(passcode))
+    assert password_pin(payload, 117) == passcode

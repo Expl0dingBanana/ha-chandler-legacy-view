@@ -15,7 +15,10 @@ Hardware evidence is tracked in [#61](https://github.com/sharwell/ha-chandler-le
 
 `CsBleViewModel.onBleDeviceFullConnected` sends `EA` before packet exchanges.
 `CsBleQueueProcessor.chunkPacket/addChunkToQueue` adds first (`80`) and last
-(`40`) flags and a little-endian CRC16 to each chunk. The available ATT value
+(`40`) flags and a CRC16 to each chunk. The two directions differ: frames sent
+to the valve carry the CRC big-endian (`CsBitUtilities.shortToByteArray`), and
+frames from the valve carry it little-endian (`processDataPacket`). A C6.18
+valve NAKs outbound frames with a little-endian CRC. The available ATT value
 length is the negotiated MTU minus three, as established by
 `CsBleLeManager.configureConnection$lambda$7`. Each frame consumes another
 three bytes for the Chandler header and CRC. `CsCrc16$Companion.compute` uses
@@ -51,12 +54,15 @@ values is not a supported transport behavior.
 
 `CsDataBufferEvb034$Companion.getPasswordBuffer` uses a random buffer of
 `min(20, available ATT bytes)`, CRC8 polynomial/seed/nonce at offsets 1/3/5,
-and encrypted thousands/ones/hundreds/tens digits at offsets 7/9/11/13.
+and encrypted ones/thousands/tens/hundreds digits at offsets 7/9/11/13. That
+order comes from the app's own sign-in write, captured on a C6.18 valve.
 `CsBleViewModel.write` obtains the counter from the current packet's `dlc`,
 not from the advertisement or a previous connection. `CsBlePacketAuthState`
 defines unknown `0`, unauthenticated `1`, and authenticated `2`.
 `CsBleViewModel.write` sends the initial PIN directly while unauthenticated;
-framing is reserved for authenticated configuration writes.
+framing is reserved for authenticated configuration writes. C6.18 reports no
+`as` before sign-in, so the integration waits at most two seconds for it and
+then sends the PIN, as the app does. C6.18 also omits `dlic`.
 `CsDeviceListFragment.onPacketUpdated` permits two PIN attempts using fresh
 counter evidence from the current connection. Replies delivered before a
 write cannot count as its credential response.

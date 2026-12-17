@@ -325,7 +325,7 @@ class Client:
                 self.peer_access.set()
             return
         assert len(payload) <= min(512, self.mtu_size - 3)
-        assert int.from_bytes(payload[-2:], "little") == crc16(payload[:-2])
+        assert int.from_bytes(payload[-2:], "big") == crc16(payload[:-2])
         ack = (self.valve.chunk_acknowledgements.popleft()
                if self.valve.chunk_acknowledgements else b"\xcc")
         if ack != b"\xcc":
